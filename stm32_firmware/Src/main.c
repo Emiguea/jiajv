@@ -23,6 +23,7 @@ QueueHandle_t xAlarmEventQueue = NULL;
 
 SemaphoreHandle_t xUARTSemaphore = NULL;
 SemaphoreHandle_t xADCSemaphore = NULL;
+SemaphoreHandle_t xHCSR501Semaphore = NULL;
 
 /* 全局状态变量 */
 volatile uint8_t g_systemStatus = 0;
@@ -52,6 +53,7 @@ int main(void)
 
     xUARTSemaphore = xSemaphoreCreateMutex();
     xADCSemaphore = xSemaphoreCreateMutex();
+    xHCSR501Semaphore = xSemaphoreCreateBinary();
 
     /* 创建任务 */
     xTaskCreate(vHCSR501Task, "HCSR501", TASK_STACK_SIZE, NULL, TASK_PRIORITY_SENSOR, &xHCSR501TaskHandle);
@@ -138,9 +140,9 @@ void MX_GPIO_Init(void)
     __HAL_RCC_GPIOA_CLK_ENABLE();
     __HAL_RCC_GPIOC_CLK_ENABLE();
 
-    /* 配置 HC-SR501 输入引脚 (PA0) */
+    /* 配置 HC-SR501 输入引脚 (PA0) - 双边沿中断触发 */
     GPIO_InitStruct.Pin = HC_SR501_PIN;
-    GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+    GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(HC_SR501_PORT, &GPIO_InitStruct);
 
@@ -207,57 +209,116 @@ void MX_ADC1_Init(void)
     }
 }
 
-/* HC-SR501 人体红外传感器任务 */
+/* HC-SR501 外部中断回调函数 */
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+    if (GPIO_Pin == HC_SR501_PIN)
+    {
+        /* 释放信号量，唤醒 HC-SR501 任务 */
+        if (xHCSR501Semaphore != NULL)
+        {
+            xSemaphoreGiveFromISR(xHCSR501Semaphore, &xHigherPriorityTaskWoken);
+        }
+
+        /* 如果需要，进行上下文切换 */
+        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    }
+}
+
+/* HC-SR501 人体红外传感器任务 - 中断驱动方式 */
 void vHCSR501Task(void *pvParameters)
 {
     SensorData_t sensorData;
+    AlarmEvent_t alarmEvent;
     uint32_t lastTriggerTime = 0;
-    uint8_t currentState = 0;
-    uint8_t lastState = 0;
+    uint32_t lastStateUpdateTime = 0;
+    uint8_t currentState;
+    uint8_t lastReportedState = 0xFF; /* 初始值，确保首次发送 */
 
     (void)pvParameters;
 
+    /* 初始读取一次引脚状态 */
+    currentState = HAL_GPIO_ReadPin(HC_SR501_PORT, HC_SR501_PIN);
+    lastReportedState = currentState;
+
+    /* 发送初始状态 */
+    sensorData.type = SENSOR_HC_SR501;
+    sensorData.timestamp = xTaskGetTickCount();
+    sensorData.value = currentState;
+    sensorData.alarmTriggered = 0;
+    xQueueSend(xSensorDataQueue, &sensorData, pdMS_TO_TICKS(100));
+
     for (;;)
     {
-        /* 读取传感器状态 */
-        currentState = HAL_GPIO_ReadPin(HC_SR501_PORT, HC_SR501_PIN);
-
-        /* 检测状态变化 */
-        if (currentState != lastState)
+        /* 阻塞等待信号量（中断触发），超时时间 2 秒 */
+        if (xSemaphoreTake(xHCSR501Semaphore, pdMS_TO_TICKS(2000)) == pdTRUE)
         {
-            if (currentState == GPIO_PIN_SET)
+            /* 中断触发，读取当前状态 */
+            currentState = HAL_GPIO_ReadPin(HC_SR501_PORT, HC_SR501_PIN);
+            uint32_t currentTime = xTaskGetTickCount();
+
+            /* 只有状态变化时才处理 */
+            if (currentState != lastReportedState)
             {
-                /* 检测到人体移动 */
-                uint32_t currentTime = xTaskGetTickCount();
-
-                /* 防抖检查 */
-                if ((currentTime - lastTriggerTime) > pdMS_TO_TICKS(HC_SR501_DEBOUNCE))
+                if (currentState == GPIO_PIN_SET)
                 {
-                    lastTriggerTime = currentTime;
-                    g_lastHCSR501Trigger = currentTime;
+                    /* 检测到人体移动 - 上升沿 */
+                    /* 防抖检查 */
+                    if ((currentTime - lastTriggerTime) > pdMS_TO_TICKS(HC_SR501_DEBOUNCE))
+                    {
+                        lastTriggerTime = currentTime;
+                        g_lastHCSR501Trigger = currentTime;
 
-                    /* 准备传感器数据 */
+                        /* 准备传感器数据 - 报警状态 */
+                        sensorData.type = SENSOR_HC_SR501;
+                        sensorData.timestamp = currentTime;
+                        sensorData.value = 1;
+                        sensorData.alarmTriggered = 1;
+                        xQueueSend(xSensorDataQueue, &sensorData, portMAX_DELAY);
+
+                        /* 触发入侵报警事件 */
+                        alarmEvent.type = ALARM_INTRUSION;
+                        alarmEvent.timestamp = currentTime;
+                        snprintf(alarmEvent.message, sizeof(alarmEvent.message),
+                                "Intrusion detected at tick %lu", currentTime);
+                        xQueueSend(xAlarmEventQueue, &alarmEvent, portMAX_DELAY);
+                    }
+                }
+                else
+                {
+                    /* 人体离开 - 下降沿 */
+                    /* 发送恢复正常状态 */
                     sensorData.type = SENSOR_HC_SR501;
                     sensorData.timestamp = currentTime;
-                    sensorData.value = 1;
-                    sensorData.alarmTriggered = 1;
-
-                    /* 发送到队列 */
-                    xQueueSend(xSensorDataQueue, &sensorData, portMAX_DELAY);
-
-                    /* 触发报警事件 */
-                    AlarmEvent_t alarmEvent;
-                    alarmEvent.type = ALARM_INTRUSION;
-                    alarmEvent.timestamp = currentTime;
-                    snprintf(alarmEvent.message, sizeof(alarmEvent.message), "Intrusion detected at tick %lu", currentTime);
-                    xQueueSend(xAlarmEventQueue, &alarmEvent, portMAX_DELAY);
+                    sensorData.value = 0;
+                    sensorData.alarmTriggered = 0;
+                    xQueueSend(xSensorDataQueue, &sensorData, pdMS_TO_TICKS(100));
                 }
-            }
-            lastState = currentState;
-        }
 
-        /* 定期检查，100ms 间隔 */
-        vTaskDelay(pdMS_TO_TICKS(100));
+                lastReportedState = currentState;
+                lastStateUpdateTime = currentTime;
+            }
+        }
+        else
+        {
+            /* 超时，定期发送状态保持（每 10 秒） */
+            uint32_t currentTime = xTaskGetTickCount();
+            if ((currentTime - lastStateUpdateTime) > pdMS_TO_TICKS(10000))
+            {
+                /* 读取当前状态并发送 */
+                currentState = HAL_GPIO_ReadPin(HC_SR501_PORT, HC_SR501_PIN);
+
+                sensorData.type = SENSOR_HC_SR501;
+                sensorData.timestamp = currentTime;
+                sensorData.value = currentState;
+                sensorData.alarmTriggered = 0;
+                xQueueSend(xSensorDataQueue, &sensorData, pdMS_TO_TICKS(100));
+
+                lastStateUpdateTime = currentTime;
+            }
+        }
     }
 }
 
