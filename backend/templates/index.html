@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能家居安防系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            color: #fff;
+            text-shadow: 0 0 20px rgba(0, 200, 255, 0.5);
+            margin-bottom: 10px;
+        }
+
+        header p {
+            color: #888;
+            font-size: 1.1em;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .status-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px 40px;
+            text-align: center;
+            min-width: 200px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        .status-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .status-card.alarm {
+            background: rgba(255, 50, 50, 0.2);
+            border-color: rgba(255, 50, 50, 0.5);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 50, 50, 0.4); }
+            50% { box-shadow: 0 0 0 15px rgba(255, 50, 50, 0); }
+        }
+
+        .status-card .label {
+            font-size: 0.9em;
+            color: #888;
+            margin-bottom: 5px;
+        }
+
+        .status-card .value {
+            font-size: 2em;
+            font-weight: bold;
+        }
+
+        .status-card .value.normal {
+            color: #00ff88;
+        }
+
+        .status-card .value.warning {
+            color: #ffaa00;
+        }
+
+        .status-card .value.danger {
+            color: #ff4444;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1000px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+        }
+
+        .panel h2 {
+            color: #fff;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 1.3em;
+        }
+
+        .sensor-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .sensor-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .sensor-card {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 4px solid #00aaff;
+            transition: all 0.3s ease;
+        }
+
+        .sensor-card.alarm {
+            border-left-color: #ff4444;
+            background: rgba(255, 50, 50, 0.1);
+        }
+
+        .sensor-card:hover {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .sensor-card .sensor-name {
+            font-size: 1.1em;
+            color: #fff;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sensor-card .sensor-icon {
+            font-size: 1.5em;
+        }
+
+        .sensor-card .sensor-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #00ff88;
+            margin-bottom: 5px;
+        }
+
+        .sensor-card .sensor-value.alarm {
+            color: #ff4444;
+        }
+
+        .sensor-card .sensor-status {
+            font-size: 0.85em;
+            color: #888;
+        }
+
+        .sensor-card .last-update {
+            font-size: 0.8em;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        .alarm-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .alarm-item {
+            background: rgba(255, 50, 50, 0.1);
+            border: 1px solid rgba(255, 50, 50, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .alarm-item.acknowledged {
+            background: rgba(100, 100, 100, 0.1);
+            border-color: rgba(100, 100, 100, 0.3);
+            opacity: 0.7;
+        }
+
+        .alarm-item:hover {
+            background: rgba(255, 50, 50, 0.2);
+        }
+
+        .alarm-item.acknowledged:hover {
+            background: rgba(100, 100, 100, 0.2);
+        }
+
+        .alarm-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .alarm-type {
+            font-weight: bold;
+            font-size: 1.1em;
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+
+        .alarm-type.intrusion {
+            background: rgba(255, 100, 0, 0.3);
+            color: #ff9966;
+        }
+
+        .alarm-type.fire {
+            background: rgba(255, 50, 50, 0.3);
+            color: #ff6666;
+        }
+
+        .alarm-type.both {
+            background: rgba(255, 0, 100, 0.3);
+            color: #ff66aa;
+        }
+
+        .alarm-time {
+            font-size: 0.85em;
+            color: #888;
+        }
+
+        .alarm-message {
+            color: #ccc;
+            margin-bottom: 10px;
+        }
+
+        .alarm-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 8px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #00aaff, #0088cc);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #00ccff, #00aaee);
+            transform: translateY(-2px);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #00cc66, #009944);
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: linear-gradient(135deg, #00ee88, #00bb55);
+            transform: translateY(-2px);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .device-list {
+            margin-top: 20px;
+        }
+
+        .device-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .device-info h4 {
+            color: #fff;
+            margin-bottom: 5px;
+        }
+
+        .device-info p {
+            font-size: 0.85em;
+            color: #888;
+        }
+
+        .device-status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: blink 1.5s infinite;
+        }
+
+        .status-dot.online {
+            background: #00ff88;
+            box-shadow: 0 0 10px #00ff88;
+        }
+
+        .status-dot.offline {
+            background: #666;
+        }
+
+        .status-dot.alarm {
+            background: #ff4444;
+            box-shadow: 0 0 10px #ff4444;
+            animation: pulse-fast 0.5s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes pulse-fast {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.8; }
+        }
+
+        .history-panel {
+            grid-column: 1 / -1;
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .history-table th,
+        .history-table td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .history-table th {
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .history-table tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .history-table .alarm-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: 500;
+        }
+
+        .history-table .alarm-badge.intrusion {
+            background: rgba(255, 100, 0, 0.3);
+            color: #ff9966;
+        }
+
+        .history-table .alarm-badge.fire {
+            background: rgba(255, 50, 50, 0.3);
+            color: #ff6666;
+        }
+
+        .history-table .alarm-badge.both {
+            background: rgba(255, 0, 100, 0.3);
+            color: #ff66aa;
+        }
+
+        .history-table .status-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.8em;
+        }
+
+        .history-table .status-badge.acknowledged {
+            background: rgba(0, 200, 100, 0.3);
+            color: #66ffaa;
+        }
+
+        .history-table .status-badge.unacknowledged {
+            background: rgba(255, 50, 50, 0.3);
+            color: #ff6666;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-style: italic;
+        }
+
+        .refresh-info {
+            text-align: center;
+            margin-top: 20px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            font-size: 0.9em;
+            color: #888;
+        }
+
+        .alarm-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .alarm-modal.show {
+            display: flex;
+        }
+
+        .alarm-modal-content {
+            background: linear-gradient(135deg, #2a2a4e, #1a1a3e);
+            border: 2px solid #ff4444;
+            border-radius: 20px;
+            padding: 40px;
+            text-align: center;
+            max-width: 500px;
+            animation: shake 0.5s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+            20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+
+        .alarm-modal-content h2 {
+            color: #ff4444;
+            font-size: 2em;
+            margin-bottom: 20px;
+        }
+
+        .alarm-modal-content p {
+            color: #ccc;
+            font-size: 1.1em;
+            margin-bottom: 30px;
+        }
+
+        .alarm-modal-content .btn {
+            font-size: 1.1em;
+            padding: 12px 30px;
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏠 智能家居安防系统</h1>
+            <p>Smart Home Security System - 实时监控与报警</p>
+        </header>
+
+        <div class="status-bar">
+            <div class="status-card" id="system-status">
+                <div class="label">系统状态</div>
+                <div class="value normal" id="system-status-value">正常</div>
+            </div>
+            <div class="status-card" id="unacknowledged-alarms">
+                <div class="label">未处理报警</div>
+                <div class="value normal" id="unacknowledged-count">0</div>
+            </div>
+            <div class="status-card">
+                <div class="label">在线设备</div>
+                <div class="value normal" id="device-count">0</div>
+            </div>
+        </div>
+
+        <div class="main-grid">
+            <div class="panel">
+                <h2>📊 传感器状态</h2>
+                <div class="sensor-grid">
+                    <div class="sensor-card" id="sensor-hc-sr501">
+                        <div class="sensor-name">
+                            <span class="sensor-icon">👁️</span>
+                            HC-SR501 人体红外
+                        </div>
+                        <div class="sensor-value" id="hc-sr501-value">--</div>
+                        <div class="sensor-status" id="hc-sr501-status">等待数据...</div>
+                        <div class="last-update" id="hc-sr501-time">--</div>
+                    </div>
+                    <div class="sensor-card" id="sensor-mq2">
+                        <div class="sensor-name">
+                            <span class="sensor-icon">🔥</span>
+                            MQ-2 烟雾浓度
+                        </div>
+                        <div class="sensor-value" id="mq2-value">--</div>
+                        <div class="sensor-status" id="mq2-status">等待数据...</div>
+                        <div class="last-update" id="mq2-time">--</div>
+                    </div>
+                </div>
+
+                <h2 style="margin-top: 30px;">📱 设备列表</h2>
+                <div class="device-list" id="device-list">
+                    <div class="no-data">暂无设备数据</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>⚠️ 最近报警</h2>
+                <div class="alarm-list" id="recent-alarms">
+                    <div class="no-data">暂无报警记录</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel history-panel">
+            <h2>📜 历史事件记录</h2>
+            <div style="overflow-x: auto;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>报警类型</th>
+                            <th>消息</th>
+                            <th>设备</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-table-body">
+                        <tr>
+                            <td colspan="6" class="no-data">暂无历史记录</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="refresh-info">
+            🔄 数据自动刷新中... 最后更新: <span id="last-refresh">--</span>
+        </div>
+    </div>
+
+    <!-- 报警弹窗 -->
+    <div class="alarm-modal" id="alarm-modal">
+        <div class="alarm-modal-content">
+            <h2>🚨 新的报警事件!</h2>
+            <p id="modal-alarm-message">检测到安全威胁</p>
+            <button class="btn btn-primary" onclick="closeAlarmModal()">确认查看</button>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let lastAlarmCount = 0;
+        let refreshInterval;
+
+        // 格式化时间
+        function formatTime(isoString) {
+            if (!isoString) return '--';
+            const date = new Date(isoString);
+            return date.toLocaleString('zh-CN', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+
+        // 格式化报警类型
+        function formatAlarmType(type) {
+            const types = {
+                'intrusion': '入侵检测',
+                'fire': '火灾预警',
+                'both': '双重报警'
+            };
+            return types[type] || type;
+        }
+
+        // 更新系统状态
+        function updateSystemStatus(data) {
+            const statusEl = document.getElementById('system-status');
+            const statusValueEl = document.getElementById('system-status-value');
+            const unacknowledgedEl = document.getElementById('unacknowledged-alarms');
+            const unacknowledgedCountEl = document.getElementById('unacknowledged-count');
+            const deviceCountEl = document.getElementById('device-count');
+
+            if (data.system_status.alarm_active) {
+                statusEl.classList.add('alarm');
+                statusValueEl.textContent = '报警中!';
+                statusValueEl.className = 'value danger';
+            } else {
+                statusEl.classList.remove('alarm');
+                statusValueEl.textContent = '正常';
+                statusValueEl.className = 'value normal';
+            }
+
+            const unacknowledged = data.system_status.unacknowledged_alarms;
+            unacknowledgedCountEl.textContent = unacknowledged;
+            
+            if (unacknowledged > 0) {
+                unacknowledgedEl.classList.add('alarm');
+                unacknowledgedCountEl.className = 'value danger';
+            } else {
+                unacknowledgedEl.classList.remove('alarm');
+                unacknowledgedCountEl.className = 'value normal';
+            }
+
+            // 检查是否有新报警
+            if (unacknowledged > lastAlarmCount) {
+                showAlarmModal();
+            }
+            lastAlarmCount = unacknowledged;
+
+            deviceCountEl.textContent = data.system_status.device_count;
+        }
+
+        // 更新传感器状态
+        function updateSensorData(data) {
+            // HC-SR501
+            const hcSensor = data.latest_sensor_data['HC-SR501'];
+            const hcCard = document.getElementById('sensor-hc-sr501');
+            const hcValue = document.getElementById('hc-sr501-value');
+            const hcStatus = document.getElementById('hc-sr501-status');
+            const hcTime = document.getElementById('hc-sr501-time');
+
+            if (hcSensor) {
+                hcValue.textContent = hcSensor.alarm_triggered ? '检测到人体!' : '无检测';
+                hcValue.className = 'sensor-value' + (hcSensor.alarm_triggered ? ' alarm' : '');
+                hcStatus.textContent = hcSensor.alarm_triggered ? '⚠️ 有移动目标' : '✓ 区域安全';
+                hcTime.textContent = '更新时间: ' + formatTime(hcSensor.timestamp);
+                
+                if (hcSensor.alarm_triggered) {
+                    hcCard.classList.add('alarm');
+                } else {
+                    hcCard.classList.remove('alarm');
+                }
+            }
+
+            // MQ-2
+            const mq2Sensor = data.latest_sensor_data['MQ-2'];
+            const mq2Card = document.getElementById('sensor-mq2');
+            const mq2Value = document.getElementById('mq2-value');
+            const mq2Status = document.getElementById('mq2-status');
+            const mq2Time = document.getElementById('mq2-time');
+
+            if (mq2Sensor) {
+                mq2Value.textContent = mq2Sensor.value;
+                mq2Value.className = 'sensor-value' + (mq2Sensor.alarm_triggered ? ' alarm' : '');
+                
+                if (mq2Sensor.alarm_triggered) {
+                    mq2Status.textContent = '⚠️ 烟雾浓度过高!';
+                    mq2Card.classList.add('alarm');
+                } else if (mq2Sensor.value > 1500) {
+                    mq2Status.textContent = '⚠️ 烟雾浓度偏高';
+                    mq2Card.classList.remove('alarm');
+                } else {
+                    mq2Status.textContent = '✓ 空气质量正常';
+                    mq2Card.classList.remove('alarm');
+                }
+                mq2Time.textContent = '更新时间: ' + formatTime(mq2Sensor.timestamp);
+            }
+        }
+
+        // 更新设备列表
+        function updateDeviceList(data) {
+            const deviceList = document.getElementById('device-list');
+            
+            if (!data.devices || data.devices.length === 0) {
+                deviceList.innerHTML = '<div class="no-data">暂无设备数据</div>';
+                return;
+            }
+
+            let html = '';
+            data.devices.forEach(device => {
+                let statusClass = 'online';
+                let statusText = '在线';
+                
+                // 检查最后心跳时间是否超过30秒
+                const lastHeartbeat = new Date(device.last_heartbeat);
+                const now = new Date();
+                const secondsSinceHeartbeat = (now - lastHeartbeat) / 1000;
+                
+                if (secondsSinceHeartbeat > 30) {
+                    statusClass = 'offline';
+                    statusText = '离线';
+                } else if (device.alarm_active) {
+                    statusClass = 'alarm';
+                    statusText = '报警中';
+                }
+
+                html += `
+                    <div class="device-item">
+                        <div class="device-info">
+                            <h4>${device.device_id}</h4>
+                            <p>状态码: ${device.status} | 最后心跳: ${formatTime(device.last_heartbeat)}</p>
+                        </div>
+                        <div class="device-status-indicator">
+                            <span class="status-dot ${statusClass}"></span>
+                            <span>${statusText}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            deviceList.innerHTML = html;
+        }
+
+        // 更新最近报警
+        function updateRecentAlarms(alarms) {
+            const container = document.getElementById('recent-alarms');
+            
+            if (!alarms || alarms.length === 0) {
+                container.innerHTML = '<div class="no-data">暂无报警记录</div>';
+                return;
+            }
+
+            let html = '';
+            alarms.slice(0, 5).forEach(alarm => {
+                const typeClass = alarm.alarm_type;
+                const acknowledged = alarm.acknowledged;
+
+                html += `
+                    <div class="alarm-item ${acknowledged ? 'acknowledged' : ''}">
+                        <div class="alarm-header">
+                            <span class="alarm-type ${typeClass}">${formatAlarmType(alarm.alarm_type)}</span>
+                            <span class="alarm-time">${formatTime(alarm.timestamp)}</span>
+                        </div>
+                        <div class="alarm-message">${alarm.message || '安全威胁检测'}</div>
+                        <div class="alarm-actions">
+                            ${!acknowledged ? 
+                                `<button class="btn btn-success" onclick="acknowledgeAlarm(${alarm.id}, this)">确认处理</button>` : 
+                                `<span style="color: #66ffaa; font-size: 0.9em;">✓ 已确认</span>`
+                            }
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        // 更新历史记录表
+        function updateHistoryTable(alarms) {
+            const tbody = document.getElementById('history-table-body');
+            
+            if (!alarms || alarms.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="no-data">暂无历史记录</td></tr>';
+                return;
+            }
+
+            let html = '';
+            alarms.forEach(alarm => {
+                const typeClass = alarm.alarm_type;
+                const statusClass = alarm.acknowledged ? 'acknowledged' : 'unacknowledged';
+                const statusText = alarm.acknowledged ? '已确认' : '未确认';
+
+                html += `
+                    <tr>
+                        <td>${formatTime(alarm.timestamp)}</td>
+                        <td><span class="alarm-badge ${typeClass}">${formatAlarmType(alarm.alarm_type)}</span></td>
+                        <td>${alarm.message || '-'}</td>
+                        <td>${alarm.device_id}</td>
+                        <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                        <td>
+                            ${!alarm.acknowledged ? 
+                                `<button class="btn btn-success" style="padding: 5px 15px; font-size: 0.8em;" onclick="acknowledgeAlarm(${alarm.id}, this)">确认</button>` : 
+                                '-'
+                            }
+                        </td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        // 确认报警
+        async function acknowledgeAlarm(alarmId, button) {
+            try {
+                button.disabled = true;
+                button.textContent = '处理中...';
+                
+                const response = await fetch(`/api/alarms/${alarmId}/acknowledge`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    // 刷新数据
+                    refreshData();
+                } else {
+                    alert('确认失败: ' + (result.error || '未知错误'));
+                    button.disabled = false;
+                    button.textContent = '确认处理';
+                }
+            } catch (error) {
+                console.error('Error acknowledging alarm:', error);
+                alert('确认失败，请稍后重试');
+                button.disabled = false;
+                button.textContent = '确认处理';
+            }
+        }
+
+        // 显示报警弹窗
+        function showAlarmModal() {
+            const modal = document.getElementById('alarm-modal');
+            modal.classList.add('show');
+            
+            // 播放提示音（如果浏览器支持）
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.value = 800;
+                oscillator.type = 'sine';
+                gainNode.gain.value = 0.3;
+                
+                oscillator.start();
+                setTimeout(() => {
+                    oscillator.stop();
+                }, 500);
+            } catch (e) {
+                // 忽略音频错误
+            }
+        }
+
+        // 关闭报警弹窗
+        function closeAlarmModal() {
+            const modal = document.getElementById('alarm-modal');
+            modal.classList.remove('show');
+        }
+
+        // 刷新所有数据
+        async function refreshData() {
+            try {
+                // 获取系统状态
+                const statusResponse = await fetch('/api/status');
+                const statusData = await statusResponse.json();
+
+                if (statusData.success) {
+                    updateSystemStatus(statusData);
+                    updateSensorData(statusData);
+                    updateDeviceList(statusData);
+                }
+
+                // 获取最近报警（未确认的优先）
+                const alarmsResponse = await fetch('/api/alarms?limit=100');
+                const alarmsData = await alarmsResponse.json();
+
+                if (alarmsData.success) {
+                    // 未确认的报警优先
+                    const unacknowledged = alarmsData.alarms.filter(a => !a.acknowledged);
+                    const acknowledged = alarmsData.alarms.filter(a => a.acknowledged);
+                    const sortedAlarms = [...unacknowledged, ...acknowledged];
+
+                    updateRecentAlarms(sortedAlarms);
+                    updateHistoryTable(alarmsData.alarms);
+                }
+
+                // 更新最后刷新时间
+                document.getElementById('last-refresh').textContent = new Date().toLocaleTimeString('zh-CN');
+
+            } catch (error) {
+                console.error('Error refreshing data:', error);
+                // 静默失败，下次继续尝试
+            }
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 立即刷新一次
+            refreshData();
+
+            // 设置自动刷新间隔（3秒）
+            refreshInterval = setInterval(refreshData, 3000);
+
+            // 点击弹窗外部关闭
+            document.getElementById('alarm-modal').addEventListener('click', function(e) {
+                if (e.target === this) {
+                    closeAlarmModal();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
